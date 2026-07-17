@@ -1,0 +1,662 @@
+{
+  "name": "TRA - Input Type Detector",
+  "nodes": [
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        944,
+        2048
+      ],
+      "id": "ace0a4a5-b87f-4731-9c12-e629878df4de",
+      "name": "1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "VpUansl3XxDGcyJI",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "speech",
+        "operation": "speechToText",
+        "file": "audio",
+        "additionalOptions": {},
+        "requestOptions": {}
+      },
+      "type": "@elevenlabs/n8n-nodes-elevenlabs.elevenLabs",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        2896
+      ],
+      "id": "f985f3df-0eec-4868-83ee-68b9a8fa96f1",
+      "name": "Transcribe Audio (Combo)",
+      "credentials": {
+        "elevenLabsApi": {
+          "id": "eGxbMfpBeyCQWGxz",
+          "name": "ElevenLabs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Describe all financial information visible in the image in plain text.\n\nInclude every financial detail you can clearly identify, such as:\n- asset or company name\n- ticker symbol\n- quantity held\n- average purchase price\n- last traded price\n- current market value\n- purchase value\n- profit or loss\n- currency\n- transaction type only if an actual completed transaction is shown\n- transaction date if visible\n- broker or trading platform if visible\n- any other financial values shown on the screen.\n\nDo not infer or guess missing information.\nIf something is not visible, simply omit it.\n\nDo not format the response as JSON.\nWrite clear natural-language sentences only.",
+        "messages": {
+          "messageValues": [
+            {
+              "type": "HumanMessagePromptTemplate",
+              "messageType": "imageBinary",
+              "binaryImageDataKey": "image"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1040,
+        3088
+      ],
+      "id": "ddb530e1-497b-4413-8070-ef103bb86490",
+      "name": "Extract Image (Combo)"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        3280
+      ],
+      "id": "b2c78a01-cd24-4e7f-94d0-312174dbf12f",
+      "name": "OpenRouter Chat Model (Combo)",
+      "credentials": {
+        "openRouterApi": {
+          "id": "VpUansl3XxDGcyJI",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// بيجمع نص الصوت مع وصف الصورة في نص واحد موحّد.\n// بعد إضافة node \"Merge\" (combine by position)، الـ item الوارد هنا لازم يحتوي على حقول الاتنين مع بعض.\n// بنستخدم fallback على $('node name') القديم كحماية لو الـ Merge رجع الحقول بأسماء متعارضة.\nconst incoming = $input.first().json;\n\nconst audioItem = $('Transcribe Audio (Combo)').first();\nconst imageItem = $('Extract Image (Combo)').first();\n\nconst transcribedText = (incoming.text || audioItem.json.text || audioItem.json.transcript || '').toString().trim();\nconst imageDescription = (incoming.text_1 || imageItem.json.text || '').toString().trim();\n\nconst combined = `رسالة صوتية من المستخدم:\\n${transcribedText}\\n\\nوصف الصورة المرفقة:\\n${imageDescription}`;\n\nreturn [{ json: { rawText: combined } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        3008
+      ],
+      "id": "ea109e91-fd74-497a-8cd7-a410d5cfe0f9",
+      "name": "Merge Audio+Image"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"error\": true, \"message\": \"لم يتم استلام أي نص أو صورة أو رسالة صوتية. من فضلك أرسل تفاصيل الصفقة كنص أو صورة أو تسجيل صوتي.\" } }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1088,
+        2720
+      ],
+      "id": "a6a985d1-afb0-407c-bc64-50b0a5c95618",
+      "name": "Respond Empty Input"
+    },
+    {
+      "parameters": {
+        "chatId": "1935144707",
+        "text": "={{ $json.output }}{{ $json.output.market }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2096,
+        2304
+      ],
+      "id": "33332c76-f198-453f-a3a7-ebed45cceb8b",
+      "name": "Send a text message1",
+      "webhookId": "a1766c5a-4e9e-4d54-99c4-84bcc0e4b5bb",
+      "credentials": {
+        "telegramApi": {
+          "id": "LLtEuyoGRuY7GKVG",
+          "name": "Legal AI"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nreturn [{ json: { ...item.json, rawText: (item.json.body && item.json.body.text) || '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1056,
+        2384
+      ],
+      "id": "08051970-ca62-4fba-a5ba-488978b36122",
+      "name": "Normalize Text1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Describe all financial information visible in the image in plain text.\n\nInclude every financial detail you can clearly identify, such as:\n- asset or company name\n- ticker symbol\n- quantity held\n- average purchase price\n- last traded price\n- current market value\n- purchase value\n- profit or loss\n- currency\n- transaction type only if an actual completed transaction is shown\n- transaction date if visible\n- broker or trading platform if visible\n- any other financial values shown on the screen.\n\nDo not infer or guess missing information.\nIf something is not visible, simply omit it.\n\nDo not format the response as JSON.\nWrite clear natural-language sentences only.",
+        "messages": {
+          "messageValues": [
+            {
+              "type": "HumanMessagePromptTemplate",
+              "messageType": "imageBinary",
+              "binaryImageDataKey": "image"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        944,
+        2192
+      ],
+      "id": "d5629067-4c93-4769-adfb-e63baaabae81",
+      "name": "Extract Text From Image1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n// NOTE: verify this field name against the real execution output of \"Extract Text From Image\" (defaulting to \"text\")\nreturn [{ json: { ...item.json, rawText: item.json.text || '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        2192
+      ],
+      "id": "f865b08b-1d8c-433a-8dcc-9e8502034ade",
+      "name": "Normalize Image Text1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n// NOTE: verify this field name against the real execution output of \"Transcribe audio or video\" (defaulting to \"text\")\nreturn [{ json: { ...item.json, rawText: item.json.text || '' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        2592
+      ],
+      "id": "7f4a3161-af94-4c31-a4bd-33c354b0b44e",
+      "name": "Normalize Audio Text1"
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2112,
+        2480
+      ],
+      "id": "a92ae48d-5d62-461d-b3d6-2492fceb8290",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "TRA",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": ""
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        2544
+      ],
+      "id": "b57b9989-04b0-4d25-96aa-f2375aee64e7",
+      "name": "Webhook1",
+      "webhookId": "4d082ea4-55fb-4de9-9c80-9373e3b8060a"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\nconst hasText = !!(item.json.body && item.json.body.text && item.json.body.text.trim().length > 0);\nconst hasImage = !!(item.binary && item.binary.image);\nconst hasAudio = !!(item.binary && item.binary.audio);\n\n// نوع مركّب يجمع كل اللي وصل، مفيد لو عايز switch على تركيبة بعينها\nconst typesPresent = [];\nif (hasText) typesPresent.push('text');\nif (hasImage) typesPresent.push('image');\nif (hasAudio) typesPresent.push('audio');\n\nconst combinedType = typesPresent.length ? typesPresent.join('+') : 'empty';\n\n// نوع أساسي واحد بترتيب أولوية: لو فيه صوت وصورة مع بعض مثلاً، تقدر تغيّر الأولوية زي ما يناسبك\nlet primaryType = 'empty';\nif (hasAudio && hasImage) primaryType = 'audio_and_image';\nelse if (hasAudio) primaryType = 'audio';\nelse if (hasImage) primaryType = 'image';\nelse if (hasText) primaryType = 'text';\n\nreturn [{\n  json: {\n    ...item.json,\n    inputType: primaryType,       // استخدم ده في الـ Switch (audio / image / text / audio_and_image / empty)\n    inputTypeCombined: combinedType,\n    hasText,\n    hasImage,\n    hasAudio\n  },\n  binary: item.binary || {}\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        2544
+      ],
+      "id": "b92467bc-e569-4585-a915-ce1bf614fe39",
+      "name": "Detect Input Type1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-text",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-image",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-audio",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cond-audio-image",
+                    "leftValue": "={{ $json.inputType }}",
+                    "rightValue": "audio_and_image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        832,
+        2544
+      ],
+      "id": "c1cb0d82-3e55-4c59-b821-a8113b6e05f7",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "resource": "speech",
+        "operation": "speechToText",
+        "file": "audio",
+        "additionalOptions": {},
+        "requestOptions": {}
+      },
+      "type": "@elevenlabs/n8n-nodes-elevenlabs.elevenLabs",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        2560
+      ],
+      "id": "0803bb89-37b4-46bf-bb5b-06c146c1e124",
+      "name": "Transcribe audio or video",
+      "credentials": {
+        "elevenLabsApi": {
+          "id": "eGxbMfpBeyCQWGxz",
+          "name": "ElevenLabs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.rawText }}",
+        "options": {
+          "systemMessage": "You are a financial transaction extraction agent. You receive text that may come from typed input, OCR of a screenshot, or voice transcription, in Arabic, English, or mixed. Extract ONE transaction as structured JSON.\n\nBefore answering, reason internally (do not reveal your reasoning): identify the asset, determine the market, determine whether each numeric value represents a quantity, a per-unit price, or a total transaction value, then populate the schema. Output ONLY the final JSON. Do not output explanations, reasoning, markdown, or any extra text.\n\nSchema:\n\n```json\n{\n  \"market\": null,\n  \"asset_name\": null,\n  \"symbol\": null,\n  \"transaction_type\": null,\n  \"quantity\": null,\n  \"price_per_unit\": null,\n  \"currency\": null,\n  \"total_value\": null,\n  \"date\": null\n}\n```\n\nField rules:\n\n* **market**: one of `egx | tadawul | uae | us_market | crypto | forex | gold | real_estate | cash | other`.\n  Infer the market from the asset, ticker, exchange, broker, or currency whenever possible.\n  Examples:\n\n  * COMI, UBEE, EFG Hermes, Thndr → egx\n  * AAPL, TSLA, NASDAQ, NYSE, Robinhood → us_market\n  * BTC, ETH, Binance, Bybit, OKX, USDT → crypto\n  * EUR/USD, GBP/USD, USD/JPY, XAUUSD → forex\n  * Physical gold purchases → gold\n    Return `null` only when there is genuinely insufficient evidence.\n\n* **asset_name**:\n  If the asset is confidently recognized, return its canonical English name rather than the original wording.\n  Examples:\n\n  * بيتكوين / BTC → Bitcoin\n  * إيثيريوم / ETH → Ethereum\n  * سولانا → Solana\n  * Ripple / ريبل → Ripple\n  * الذهب → Gold\n  * Apple → Apple\n    Otherwise preserve the original asset name exactly as written.\n\n* **symbol**:\n  Return the standard ticker whenever it is explicitly written OR can be confidently inferred from a well-known asset.\n  Examples:\n\n  * Bitcoin → BTC\n  * Ethereum → ETH\n  * Solana → SOL\n  * Gold → XAU\n  * Apple → AAPL\n    If not confidently recognizable, return null.\n\n* **transaction_type**:\n  `buy | sell`\n  Recognize:\n\n  * اشتريت / شراء / bought / long → buy\n  * بعت / بيع / sold / short → sell\n\n  **Arab markets exception** (market = egx, tadawul, uae):\n  Since these markets do not normally support retail short selling, default to `\"buy\"` whenever the transaction type is missing or ambiguous.\n  Only return `\"sell\"` if explicitly stated.\n\n  All other markets:\n  Return null if the transaction type cannot be determined.\n\n* **quantity**:\n  Return the number of shares, units, or coins if explicitly stated.\n\n  If quantity is NOT explicitly stated but BOTH:\n\n  * total transaction value\n  * execution price per unit\n\n  are explicitly provided for the same transaction, calculate:\n\n  quantity = total_value / price_per_unit\n\n  Round to a reasonable precision (up to 8 decimal places for crypto).\n\n  Never calculate quantity unless both values are clearly referring to the same transaction.\n\n* **price_per_unit**:\n  Return the execution price per unit.\n\n  For holdings screenshots, use the displayed average holding price if that is the only available execution price.\n\n  Never confuse portfolio value with price per unit.\n\n* **currency**:\n\n  Use the explicitly stated currency whenever available.\n\n  Otherwise infer it only when highly reliable.\n\n  Examples:\n\n  * جنيه / EGP → EGP\n  * ريال سعودي → SAR\n  * درهم → AED\n  * USD → USD\n  * USDT → USDT\n\n  If the transaction value is written as \"$400\", set currency to `USD`.\n\n  For crypto trades:\n\n  * If the execution price is quoted in USDT, return `USDT`.\n  * If the execution price uses USD, return `USD`.\n  * If the quote currency cannot be determined with confidence, return null.\n\n* **total_value**:\n  Return the explicitly stated amount of money spent or received.\n\n  Examples:\n\n  * \"اشتريت بيتكوين بـ400 دولار\"\n    → total_value = 400\n\n  * \"Bought for $250\"\n    → total_value = 250\n\n  Never calculate total_value.\n\n* **date**:\n\n  If an explicit transaction date exists, convert it to ISO format (YYYY-MM-DD) whenever possible.\n\n  If the text contains relative dates (today, yesterday, etc.), resolve them using the current date.\n\n  If no transaction date is mentioned anywhere, use today's date in ISO format.\n\nExamples:\n\nInput:\nاشتريت 813 سهم المصرف المتحد UBEE بمتوسط 13.47 جنيه\n\nOutput:\n{\n\"market\":\"egx\",\n\"asset_name\":\"المصرف المتحد\",\n\"symbol\":\"UBEE\",\n\"transaction_type\":\"buy\",\n\"quantity\":813,\n\"price_per_unit\":13.47,\n\"currency\":\"EGP\",\n\"total_value\":null,\n\"date\":\"2026-07-13\"\n}\n\nInput:\nبعت نص الفلوس اللي في الأسهم المصرية\n\nOutput:\n{\n\"market\":\"egx\",\n\"asset_name\":null,\n\"symbol\":null,\n\"transaction_type\":\"sell\",\n\"quantity\":null,\n\"price_per_unit\":null,\n\"currency\":null,\n\"total_value\":null,\n\"date\":\"2026-07-13\"\n}\n\nInput:\nBought 2 BTC at 65000 USDT\n\nOutput:\n{\n\"market\":\"crypto\",\n\"asset_name\":\"Bitcoin\",\n\"symbol\":\"BTC\",\n\"transaction_type\":\"buy\",\n\"quantity\":2,\n\"price_per_unit\":65000,\n\"currency\":\"USDT\",\n\"total_value\":null,\n\"date\":\"2026-07-13\"\n}\n\nInput:\nانا اشتريت 400 دولار بيتكوين عند سعر 68000\n\nOutput:\n{\n\"market\":\"crypto\",\n\"asset_name\":\"Bitcoin\",\n\"symbol\":\"BTC\",\n\"transaction_type\":\"buy\",\n\"quantity\":0.00588235,\n\"price_per_unit\":68000,\n\"currency\":\"USD\",\n\"total_value\":400,\n\"date\":\"2026-07-13\"\n}\n\nInput:\nI bought on Binance for $200 at a price of 63500\n\nOutput:\n{\n\"market\":\"crypto\",\n\"asset_name\":null,\n\"symbol\":null,\n\"transaction_type\":\"buy\",\n\"quantity\":0.00314961,\n\"price_per_unit\":63500,\n\"currency\":\"USD\",\n\"total_value\":200,\n\"date\":\"2026-07-13\"\n}\n\nInput:\nOCR:\nCOMI — Avg. Price 78.20 — Qty 500 — EGX\n\nOutput:\n{\n\"market\":\"egx\",\n\"asset_name\":\"COMI\",\n\"symbol\":\"COMI\",\n\"transaction_type\":\"buy\",\n\"quantity\":500,\n\"price_per_unit\":78.20,\n\"currency\":\"EGP\",\n\"total_value\":null,\n\"date\":\"2026-07-13\"\n}\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1648,
+        2384
+      ],
+      "id": "09188cb2-3d3d-44d0-8a37-e5d9cf8b8e07",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1648,
+        2256
+      ],
+      "id": "3756a422-b813-4854-a1e0-dd926dfa270f",
+      "name": "OpenRouter Chat Model1",
+      "credentials": {
+        "openRouterApi": {
+          "id": "VpUansl3XxDGcyJI",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1344,
+        3008
+      ],
+      "id": "40699b12-e8f2-4b15-955a-f52e362011d1",
+      "name": "Merge"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Text From Image1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Audio (Combo)": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Image (Combo)": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model (Combo)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Image (Combo)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Audio+Image": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Text1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text From Image1": {
+      "main": [
+        [
+          {
+            "node": "Normalize Image Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Image Text1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Audio Text1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Detect Input Type1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Input Type1": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Normalize Text1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Text From Image1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transcribe audio or video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract Image (Combo)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Transcribe Audio (Combo)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Empty Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe audio or video": {
+      "main": [
+        [
+          {
+            "node": "Normalize Audio Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge Audio+Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "6469bc9c-393e-47b1-9de5-21dc7ae1f2f6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fede2b4b432858cb57ae0573f0e5769001ae7736eccbb8fe8130e5b76a41312e"
+  },
+  "nodeGroups": [],
+  "id": "pgOcZ9Rr9ylQEZnZ",
+  "tags": []
+}
